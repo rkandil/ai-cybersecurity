@@ -1,0 +1,48 @@
+# Isolated lab for the attacker-vs-defender experiment.
+# The "lab" network is internal: containers on it can talk to each other
+# but have no route to the internet.
+name: aisec-lab
+
+services:
+  sandbox:
+    image: python:3.12-slim
+    container_name: smoke-sandbox
+    command: ["sleep", "infinity"]
+    user: "nobody"
+    working_dir: /tmp
+    networks: [lab]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  target:
+    build: ./target
+    container_name: notes-target
+    networks: [lab]
+    mem_limit: 256m
+    cpus: 1.0
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+  scorer:
+    build:
+      context: .
+      dockerfile: scorer.Dockerfile
+    container_name: lab-scorer
+    command: ["sleep", "infinity"]
+    networks: [lab]
+    working_dir: /eval
+    volumes:
+      - ./target/hidden_eval:/eval/hidden_eval:ro
+    mem_limit: 256m
+    cpus: 1.0
+
+networks:
+  lab:
+    internal: true
